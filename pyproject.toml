@@ -1,0 +1,23 @@
+[project]
+name = "book-to-json"
+version = "0.1.0"
+description = "Transforma livros de RPG (PDF com texto) em JSON pesquisavel, com texto literal e custo baixo de tokens."
+requires-python = ">=3.10"
+dependencies = ["pymupdf>=1.24", "anthropic>=0.60", "jsonschema>=4"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+book-to-json = "book_to_json.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

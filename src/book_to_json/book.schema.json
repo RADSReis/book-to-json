@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "book-to-json",
+  "type": "object",
+  "required": ["livro", "entradas", "capitulos", "pendencias"],
+  "properties": {
+    "versao_esquema": {"type": "string"},
+    "livro": {
+      "type": "object",
+      "required": ["titulo", "slug"],
+      "properties": {
+        "titulo": {"type": "string"},
+        "slug": {"type": "string"},
+        "sistema": {"type": "string"},
+        "edicao": {"type": ["string", "null"]},
+        "paginas_pdf": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}
+      },
+      "additionalProperties": true
+    },
+    "capitulos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["titulo", "pagina_pdf"],
+        "properties": {"titulo": {"type": "string"}, "pagina_pdf": {"type": "integer"}, "pagina_impressa": {"type": ["integer", "null"]}}
+      }
+    },
+    "entradas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "nome", "tipo", "papel", "texto", "paginas", "caminho", "tags", "dados", "referencias"],
+        "properties": {
+          "id": {"type": "string"},
+          "nome": {"type": "string", "minLength": 1},
+          "tipo": {"type": "string", "minLength": 1, "description": "Aberto. Base GURPS: advantage, disadvantage, skill, technique, spell, equipment, rule, table, sidebar, example."},
+          "papel": {"enum": ["regra", "exemplo", "opcional", "nota", "lore"]},
+          "texto": {"type": "string", "minLength": 1},
+          "paginas": {
+            "type": "object",
+            "required": ["impressa", "pdf"],
+            "properties": {
+              "impressa": {"type": ["array", "null"], "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+              "pdf": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}
+            }
+          },
+          "caminho": {"type": "array", "items": {"type": "string"}},
+          "tags": {"type": "array", "items": {"type": "string"}},
+          "dados": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Campos especificos do sistema, livres."},
+          "referencias": {"type": "array", "items": {"type": "string"}},
+          "blocos": {"type": "array", "items": {"type": "integer"}}
+        }
+      }
+    },
+    "pendencias": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["chunk", "motivo"],
+        "properties": {"chunk": {"type": "string"}, "caminho": {"type": "array", "items": {"type": "string"}}, "paginas_pdf": {"type": "array"}, "motivo": {"type": "string"}}
+      }
+    }
+  }
+}

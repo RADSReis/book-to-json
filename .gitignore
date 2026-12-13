@@ -1,0 +1,9 @@
+# Livros protegidos por copyright e artefatos gerados
+books/*
+!books/.gitkeep
+work/
+out/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
