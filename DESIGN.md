@@ -39,3 +39,12 @@ Requer `ANTHROPIC_API_KEY` (ou `ant auth login`).
 - OCR para PDFs escaneados.
 - Vocabulário fechado de tags por sistema.
 - Medir no livro real: tamanho em tokens (500 páginas ≈ 250–400 mil tokens esperados, não 1 milhão) e taxa de chunks inválidos.
+
+## Resultado medido (GURPS 4e Módulo Básico, 576 páginas)
+
+- 3.943 entradas, 0 pendências, 0 problemas de esquema/literalidade/cobertura; 38 capítulos/partes do outline do PDF.
+- Uma rodada completa (1.089 chunks) custou cerca de US$ 0,5 (lote Haiku 5.5 + repetições). O custo real da saída ficou ~0,7 token por token de entrada (`OUTPUT_RATIO`).
+- ~6% dos chunks vieram inválidos na 1ª chamada; quase todos resolvidos repetindo com o Haiku, poucos com o Sonnet. O erro típico (fronteira repetida em duas entradas) é reparado por código em `assemble.py`.
+- Sumário/índice são excluídos pelo outline do PDF (`outline_excluded_pages`); sem outline, vale só a heurística de página de índice.
+- Lições do livro real: rodapé que muda por capítulo precisa de limiar absoluto de repetição; texto contornando ilustração exige ordem de leitura por colunas limpas; hifens suaves (U+00AD) quebram palavras.
+- Limitações conhecidas: tabelas misturadas com texto vizinho, tipos inventados pelo modelo (normalizados por `TYPE_ALIASES`), `caminho` por tamanho de fonte é irregular (use `capitulo`, que vem do outline).

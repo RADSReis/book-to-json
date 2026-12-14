@@ -29,9 +29,11 @@ def extract(pdf: str, workdir: Path, first=None, last=None, title=None, system="
     blocks = extract_blocks(pdf, first, last, skip_pages=skip)
     sections = build_sections(blocks)
     chunks = chunk_sections(sections, blocks)
+    import pymupdf
+    outline = [list(t) for t in pymupdf.open(pdf).get_toc()]
     title = title or Path(pdf).stem
     meta = {"titulo": title, "slug": slugify(title), "sistema": system, "edicao": edition,
-            "pdf": str(pdf), "paginas_excluidas": sorted(skip), "paginas_pdf": [blocks[0].page, blocks[-1].page] if blocks else [0, 0]}
+            "pdf": str(pdf), "paginas_excluidas": sorted(skip), "outline": outline, "paginas_pdf": [blocks[0].page, blocks[-1].page] if blocks else [0, 0]}
     _w(workdir / "meta.json", meta)
     _w(workdir / "blocks.json", blocks_to_json(blocks))
     _w(workdir / "sections.json", [asdict(s) for s in sections])
@@ -184,6 +186,15 @@ def run(workdir: Path, model: str = config.DEFAULT_MODEL, sync: bool = False, es
 
 # ------------------------------------------------------------------ build
 
+def _chapter_at(outline: list, page: int) -> str | None:
+    """Titulo de nivel 1 do outline do PDF vigente nessa pagina."""
+    cur = None
+    for lvl, title, pg in sorted((o for o in outline if o[0] == 1), key=lambda o: o[2]):
+        if pg <= page:
+            cur = title
+    return cur
+
+
 def build(workdir: Path, out: Path) -> dict:
     meta, blocks, sections, chunks = load(workdir)
     by_id = {b.id: b for b in blocks}
@@ -200,8 +211,15 @@ def build(workdir: Path, out: Path) -> dict:
         cut.sort(key=lambda x: x["blocks"][0])
         for item in cut:
             entries.append(build_entry(meta["slug"], len(entries) + 1, c, item, by_id))
-    capitulos = [{"titulo": b.text, "pagina_pdf": b.page, "pagina_impressa": b.label}
-                 for b in blocks if b.kind == "heading" and b.level == 1]
+    outline = meta.get("outline") or []
+    label_of_page = {b.page: b.label for b in blocks}
+    capitulos = [{"titulo": t, "pagina_pdf": pg, "pagina_impressa": label_of_page.get(pg)}
+                 for lvl, t, pg in outline if lvl == 1 and pg >= 1]
+    if not capitulos:       # sem outline no PDF: usa os titulos de maior nivel
+        capitulos = [{"titulo": b.text, "pagina_pdf": b.page, "pagina_impressa": b.label}
+                     for b in blocks if b.kind == "heading" and b.level == 1]
+    for e in entries:
+        e["capitulo"] = _chapter_at(outline, e["paginas"]["pdf"][0]) or (e["caminho"][0] if e["caminho"] else None)
     book = {"versao_esquema": "1",
             "livro": {k: meta[k] for k in ("titulo", "slug", "sistema", "edicao", "paginas_pdf")},
             "capitulos": capitulos, "entradas": entries, "pendencias": pendencias}
