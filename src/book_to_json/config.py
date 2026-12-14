@@ -11,7 +11,7 @@ DEFAULT_MODEL = "claude-haiku-5-5"
 ESCALATION_MODEL = "claude-sonnet-5-5"
 
 CHARS_PER_TOKEN = 3.5          # estimativa conservadora, sem chamar a API
-OUTPUT_RATIO = 0.06            # tokens de saida ~ 6% dos de entrada (so metadados)
+OUTPUT_RATIO = 0.7             # medido: ~0.7 token de saida por token de entrada (metadados por entrada)
 MAX_CHUNK_CHARS = 24000        # ~7k tokens por chamada
 MAX_BLOCK_CHARS_IN_PROMPT = 1000  # blocos longos sao truncados SO no prompt, nunca na saida
 
