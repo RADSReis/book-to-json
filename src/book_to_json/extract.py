@@ -105,11 +105,13 @@ def _boxes(page) -> list[pymupdf.Rect]:
 
 
 def _reading_order(blocks: list[dict], width: float) -> list[dict]:
-    """Ordena em faixas: blocos largos separam faixas; dentro da faixa, coluna esquerda e depois direita."""
+    """Ordena em faixas (blocos largos e quadros separam faixas). Dentro da faixa, as colunas sao
+    os intervalos horizontais que nao se sobrepoem; le-se coluna por coluna, de cima para baixo.
+    Se nao ha colunas limpas (ex.: texto contornando uma ilustracao), ordena so por posicao vertical."""
     blocks = sorted(blocks, key=lambda b: (b["bbox"][1], b["bbox"][0]))
     bands, cur = [], []
     for b in blocks:
-        if b["bbox"][2] - b["bbox"][0] > width * 0.6:
+        if b["bbox"][2] - b["bbox"][0] > width * 0.6 or b.get("sidebar"):
             if cur:
                 bands.append(cur)
                 cur = []
@@ -120,12 +122,18 @@ def _reading_order(blocks: list[dict], width: float) -> list[dict]:
         bands.append(cur)
     out = []
     for band in bands:
-        left = [b for b in band if (b["bbox"][0] + b["bbox"][2]) / 2 < width / 2]
-        right = [b for b in band if b not in left]
-        if left and right:
-            out += sorted(left, key=lambda b: b["bbox"][1]) + sorted(right, key=lambda b: b["bbox"][1])
+        cols: list[list] = []          # [x0, x1, blocos]
+        for b in sorted(band, key=lambda b: b["bbox"][0]):
+            if cols and b["bbox"][0] < cols[-1][1] - 2:
+                cols[-1][1] = max(cols[-1][1], b["bbox"][2])
+                cols[-1][2].append(b)
+            else:
+                cols.append([b["bbox"][0], b["bbox"][2], [b]])
+        if len(cols) >= 2 and all(len(c[2]) >= 2 for c in cols):
+            for c in cols:
+                out += sorted(c[2], key=lambda b: b["bbox"][1])
         else:
-            out += sorted(band, key=lambda b: b["bbox"][1])
+            out += sorted(band, key=lambda b: (b["bbox"][1], b["bbox"][0]))
     return out
 
 

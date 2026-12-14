@@ -149,18 +149,24 @@ def run(workdir: Path, model: str = config.DEFAULT_MODEL, sync: bool = False, es
         if bpath.exists():
             bpath.unlink()
 
-    if failures and escalate and model != config.ESCALATION_MODEL:
-        log(f"{len(failures)} chunk(s) invalidos; repetindo uma vez com {config.ESCALATION_MODEL}")
-        for c in [c for c in todo if c["id"] in failures]:
-            try:
-                msg, err = llm.call_sync(llm.request_params(messages[c["id"]], config.ESCALATION_MODEL)), None
-            except Exception as e:
-                msg, err = None, type(e).__name__
-            why = _handle(workdir, c, by_id, msg, err, config.ESCALATION_MODEL, usage)
-            if why:
-                failures[c["id"]] = f"{failures[c['id']]} | escalado: {why}"
-            else:
-                del failures[c["id"]]
+    if failures and escalate:
+        # 1) mais uma tentativa com o modelo barato (a saida varia entre chamadas); 2) so entao o modelo caro
+        stages = [model] + ([config.ESCALATION_MODEL] if model != config.ESCALATION_MODEL else [])
+        for stage_model in stages:
+            left = [c for c in todo if c["id"] in failures]
+            if not left:
+                break
+            log(f"{len(left)} chunk(s) invalidos; repetindo com {stage_model}")
+            for c in left:
+                try:
+                    msg, err = llm.call_sync(llm.request_params(messages[c["id"]], stage_model)), None
+                except Exception as e:
+                    msg, err = None, type(e).__name__
+                why = _handle(workdir, c, by_id, msg, err, stage_model, usage)
+                if why:
+                    failures[c["id"]] = f"{failures[c['id']]} | {stage_model}: {why}"
+                else:
+                    del failures[c["id"]]
 
     prev = _r(workdir / "pending.json") if (workdir / "pending.json").exists() else {}
     prev = {k: v for k, v in prev.items() if k not in {c["id"] for c in todo}}
