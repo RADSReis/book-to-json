@@ -13,9 +13,24 @@ import pymupdf
 
 from .config import MAX_CHUNK_CHARS
 
-EXCLUDED_TITLES = re.compile(
-    r"^\s*(index|índice|indice|índice remissivo|contents|table of contents|sum[áa]rio)\s*$", re.I
-)
+EXCLUDED_TITLES = re.compile(r"^\s*(index|índice|indice|contents|table of contents|sum[áa]rio)\b", re.I)
+
+
+def outline_excluded_pages(pdf_path: str) -> set[int]:
+    """Paginas (base 1) de sumario/indice segundo o outline do proprio PDF (confiavel quando existe)."""
+    doc = pymupdf.open(pdf_path)
+    toc = doc.get_toc()
+    pages: set[int] = set()
+    for i, (lvl, title, pg) in enumerate(toc):
+        if not EXCLUDED_TITLES.match(title) or pg < 1:
+            continue
+        end = len(doc)
+        for lvl2, _, pg2 in toc[i + 1:]:
+            if lvl2 <= lvl and pg2 > pg:
+                end = pg2 - 1
+                break
+        pages.update(range(pg, end + 1))
+    return pages
 
 
 @dataclass
@@ -60,7 +75,7 @@ def _join_lines(lines: list[str]) -> str:
 
 def _page_blocks(page) -> list[dict]:
     res = []
-    for b in page.get_text("dict")["blocks"]:
+    for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]:
         if b.get("type") != 0:
             continue
         lines, sizes, chars_bold, chars = [], Counter(), 0, 0
@@ -163,12 +178,15 @@ def _group_sidebars(blocks: list[dict], boxes: list[pymupdf.Rect]) -> list[dict]
 
 # ---------------------------------------------------------------- documento inteiro
 
-def extract_blocks(pdf_path: str, first: int | None = None, last: int | None = None) -> list[Block]:
+def extract_blocks(pdf_path: str, first: int | None = None, last: int | None = None,
+                   skip_pages: set[int] | None = None) -> list[Block]:
     doc = pymupdf.open(pdf_path)
     n = len(doc)
     lo, hi = (first or 1) - 1, min(last or n, n)
     per_page: list[tuple[int, float, float, list[dict]]] = []
     for pi in range(lo, hi):
+        if skip_pages and (pi + 1) in skip_pages:
+            continue
         page = doc[pi]
         per_page.append((pi, page.rect.width, page.rect.height, _page_blocks(page)))
 
@@ -269,9 +287,7 @@ def build_sections(blocks: list[Block]) -> list[Section]:
             only_headings = False
     by_id = {b.id: b for b in blocks}
     for s in sections:
-        if any(EXCLUDED_TITLES.match(t) for t in s.path):
-            s.excluded = "sumario/indice"
-        elif _looks_like_index(s, by_id):
+        if not s.excluded and _looks_like_index(s, by_id):
             s.excluded = "parece indice remissivo"
     return sections
 
@@ -280,7 +296,7 @@ def _looks_like_index(s: Section, by_id: dict[int, Block]) -> bool:
     texts = [by_id[i].text for i in s.block_ids if by_id[i].kind != "heading"]
     if len(texts) < 8:
         return False
-    numbered = sum(1 for t in texts if re.search(r"(\d{1,4}\s*[,-]?\s*)+$", t) and len(t) < 90)
+    numbered = sum(1 for t in texts if len(t) < 90 and re.search(r"\d[\d,\s-]*$", t))
     return numbered / len(texts) > 0.7
 
 

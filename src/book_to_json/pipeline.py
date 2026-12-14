@@ -8,7 +8,8 @@ from pathlib import Path
 
 from . import config, llm
 from .assemble import InvalidResult, build_entry, check_and_cut, slugify
-from .extract import (Block, blocks_from_json, blocks_to_json, build_sections, chunk_sections, extract_blocks)
+from .extract import (Block, blocks_from_json, blocks_to_json, build_sections, chunk_sections, extract_blocks,
+                      outline_excluded_pages)
 from .validate import validate_book
 
 
@@ -24,12 +25,13 @@ def _r(path: Path):
 
 def extract(pdf: str, workdir: Path, first=None, last=None, title=None, system="GURPS", edition=None) -> dict:
     workdir.mkdir(parents=True, exist_ok=True)
-    blocks = extract_blocks(pdf, first, last)
+    skip = outline_excluded_pages(pdf)
+    blocks = extract_blocks(pdf, first, last, skip_pages=skip)
     sections = build_sections(blocks)
     chunks = chunk_sections(sections, blocks)
     title = title or Path(pdf).stem
     meta = {"titulo": title, "slug": slugify(title), "sistema": system, "edicao": edition,
-            "pdf": str(pdf), "paginas_pdf": [blocks[0].page, blocks[-1].page] if blocks else [0, 0]}
+            "pdf": str(pdf), "paginas_excluidas": sorted(skip), "paginas_pdf": [blocks[0].page, blocks[-1].page] if blocks else [0, 0]}
     _w(workdir / "meta.json", meta)
     _w(workdir / "blocks.json", blocks_to_json(blocks))
     _w(workdir / "sections.json", [asdict(s) for s in sections])
