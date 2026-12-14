@@ -109,3 +109,20 @@ def test_tampered_text_is_caught(wd, tmp_path):
 def test_estimate_has_costs(wd):
     est = pipeline.estimate(wd)
     assert est["chunks_pendentes"] > 0 and est["custo_batch"]["claude-haiku-5-5"] >= 0
+
+
+def test_boundary_overlap_is_repaired(wd):
+    by_id = {b.id: b for b in _blocks(wd)}
+    c = next(c for c in json.loads((wd / "chunks.json").read_text()) if len([i for i in c["block_ids"] if by_id[i].kind != "sidebar"]) >= 3)
+    normal = [i for i in c["block_ids"] if by_id[i].kind != "sidebar"]
+    base = {"nome": "x", "tipo": "rule", "papel": "regra", "tags": [], "dados": []}
+    # o ultimo bloco da 1a entrada tambem aparece como primeiro da 2a (fronteira repetida) e a ordem veio invertida
+    mid = normal[1]
+    resp = {"entradas": [{**base, "bloco_inicio": mid, "bloco_fim": normal[-1]},
+                         {**base, "bloco_inicio": normal[0], "bloco_fim": mid}]}
+    sidebars = [i for i in c["block_ids"] if by_id[i].kind == "sidebar"]
+    for sb in sidebars:
+        resp["entradas"].append({**base, "tipo": "sidebar", "bloco_inicio": sb, "bloco_fim": sb})
+    cut = check_and_cut(c, resp, by_id)
+    all_blocks = [b for item in cut for b in item["blocks"]]
+    assert sorted(all_blocks) == sorted(c["block_ids"]) and len(all_blocks) == len(set(all_blocks))

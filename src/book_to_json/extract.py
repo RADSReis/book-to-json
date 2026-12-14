@@ -197,7 +197,7 @@ def extract_blocks(pdf_path: str, first: int | None = None, last: int | None = N
         for b in bl:
             if b["bbox"][3] < h * 0.08 or b["bbox"][1] > h * 0.92:
                 margin[key(b["text"])] += 1
-    min_repeat = max(2, int(0.3 * len(per_page)))
+    min_repeat = max(2, min(int(0.3 * len(per_page)), 8))   # rodape tipo "Capitulo N" repete poucas dezenas de vezes
     votes: Counter = Counter()
     pages_clean = []
     for pi, w, h, bl in per_page:

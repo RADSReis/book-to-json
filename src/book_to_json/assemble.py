@@ -18,7 +18,6 @@ def check_and_cut(chunk: dict, result: dict, by_id: dict[int, Block]) -> list[di
     entries = result.get("entradas")
     if not isinstance(entries, list) or not entries:
         raise InvalidResult("sem entradas")
-    covered: dict[int, int] = {}
     cut = []
     for n, e in enumerate(entries):
         a, z = e["bloco_inicio"], e["bloco_fim"]
@@ -31,24 +30,55 @@ def check_and_cut(chunk: dict, result: dict, by_id: dict[int, Block]) -> list[di
         take = rng if is_single_sidebar else [b for b in rng if by_id[b].kind != "sidebar"]
         if not take:
             raise InvalidResult(f"entrada {n}: faixa so com quadros ({a}-{z})")
-        for b in take:
+        cut.append({"meta": e, "blocks": take})
+    _repair_boundary_overlaps(cut, by_id)
+    covered: dict[int, int] = {}
+    for n, c in enumerate(cut):
+        for b in c["blocks"]:
             if b in covered:
                 raise InvalidResult(f"bloco {b} em duas entradas ({covered[b]} e {n})")
             covered[b] = n
-        cut.append({"meta": e, "blocks": take})
     missing = [b for b in ids if b not in covered]
     if missing:
         raise InvalidResult(f"blocos sem entrada: {missing[:10]}")
-    # entradas comuns devem seguir a ordem do livro
-    firsts = [c["blocks"][0] for c in cut if not (len(c["blocks"]) == 1 and by_id[c["blocks"][0]].kind == "sidebar")]
-    if firsts != sorted(firsts):
-        raise InvalidResult("entradas fora de ordem")
+    cut.sort(key=lambda c: c["blocks"][0])   # a ordem das entradas na resposta do modelo nao importa
     return cut
+
+
+def _repair_boundary_overlaps(cut: list[dict], by_id: dict[int, Block]) -> None:
+    """Erro comum do modelo: a mesma fronteira entra em duas faixas (fim inclusivo vs. inicio).
+    Reparo deterministico e sem perda: titulo fica com a entrada seguinte, texto com a anterior.
+    So age em poucas sobreposicoes; mais que isso indica resposta ruim."""
+    owners: dict[int, list[int]] = {}
+    for n, c in enumerate(cut):
+        for b in c["blocks"]:
+            owners.setdefault(b, []).append(n)
+    dups = {b: o for b, o in owners.items() if len(o) > 1}
+    if not dups:
+        return
+    if len(dups) > 2 or any(len(o) > 2 for o in dups.values()):
+        return                      # deixa a validacao normal rejeitar
+    for b, (i, j) in dups.items():
+        first, second = sorted((i, j), key=lambda k: cut[k]["blocks"][0])
+        drop = first if by_id[b].kind == "heading" else second
+        if len(cut[drop]["blocks"]) > 1:
+            cut[drop]["blocks"].remove(b)
 
 
 def slugify(s: str) -> str:
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "livro"
+
+
+TYPE_ALIASES = {
+    "monster": "creature", "animal": "creature", "character": "template",
+    "nota": "rule", "lore": "rule", "regra": "rule", "exemplo": "example",
+}
+
+
+def normalize_type(t: str) -> str:
+    t = re.sub(r"[\s\-]+", "_", t.strip().lower())
+    return TYPE_ALIASES.get(t, t)
 
 
 def normalize_tags(tags: list[str]) -> list[str]:
@@ -69,7 +99,7 @@ def build_entry(book_slug: str, seq: int, chunk: dict, c: dict, by_id: dict[int,
     return {
         "id": f"{book_slug}-{seq:05d}",
         "nome": meta["nome"].strip(),
-        "tipo": meta["tipo"].strip().lower(),
+        "tipo": normalize_type(meta["tipo"]),
         "papel": meta["papel"],
         "texto": "\n\n".join(b.text for b in blocks),
         "paginas": {
