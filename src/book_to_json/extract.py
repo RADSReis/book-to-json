@@ -49,6 +49,8 @@ def _join_lines(lines: list[str]) -> str:
             continue
         if not out:
             out = ln
+        elif out.endswith("\u00ad"):                       # hifen suave de fim de linha
+            out = out[:-1] + ln
         elif out.endswith("-") and ln[:1].islower() and len(out) > 1 and out[-2].isalpha():
             out = out[:-1] + ln
         else:
@@ -175,6 +177,9 @@ def extract_blocks(pdf_path: str, first: int | None = None, last: int | None = N
     for pi, w, h, bl in per_page:
         keep, label = [], None
         for b in bl:
+            # abas laterais com numero do capitulo (so digitos, encostadas na borda)
+            if re.fullmatch(r"\d{1,3}", b["text"].strip()) and (b["bbox"][0] > w * 0.93 or b["bbox"][2] < w * 0.07):
+                continue
             in_margin = b["bbox"][3] < h * 0.08 or b["bbox"][1] > h * 0.92
             if in_margin and (margin[key(b["text"])] >= min_repeat or re.fullmatch(r"\d{1,4}", b["text"].strip())):
                 m = re.match(r"^(\d{1,4})\b", b["text"].strip()) or re.search(r"\b(\d{1,4})$", b["text"].strip())
@@ -215,10 +220,19 @@ def _mark_headings(blocks: list[Block], body: float) -> None:
         big = b.size >= body * 1.15
         if big or (b.bold and b.size >= body * 0.98 and len(b.text) <= 80):
             cand.append((b, big))
-    sizes = sorted({round(b.size, 1) for b, big in cand if big}, reverse=True)
+    # agrupa tamanhos parecidos (tolerancia 1.2pt) em poucos niveis
+    clusters: list[float] = []
+    for sz in sorted({b.size for b, big in cand if big}, reverse=True):
+        if not clusters or clusters[-1] - sz > 1.2:
+            clusters.append(sz)
+    def level_of(size: float) -> int:
+        for i, c in enumerate(clusters):
+            if c - size <= 1.2:
+                return i + 1
+        return len(clusters)
     for b, big in cand:
         b.kind = "heading"
-        b.level = sizes.index(round(b.size, 1)) + 1 if big else len(sizes) + 1
+        b.level = level_of(b.size) if big else len(clusters) + 1
 
 
 def build_sections(blocks: list[Block]) -> list[Section]:
